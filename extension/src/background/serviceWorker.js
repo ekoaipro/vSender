@@ -5,7 +5,7 @@
  * Chat opening and message sending are split so navigation/reload does
  * not destroy the active send attempt.
  *
- * v1.2.8 — retry scheduling fix
+ * v1.3.0 — popup validation fix
  */
 
 // Set to true only during local development
