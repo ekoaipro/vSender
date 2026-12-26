@@ -424,6 +424,33 @@ async function openChatForItem(tabId, phone) {
     return { success: false, stage: 'open', error: openResult.error, permanent: true };
   }
 
+  // Fallback: use WhatsApp Web's direct-send route when its in-page
+  // New Chat / side-search controls change or fail to render.
+  try {
+    log('info', 'ChatNavigation', `Trying direct WhatsApp route for ${digits}`);
+    await chrome.tabs.update(tabId, {
+      url: `https://web.whatsapp.com/send?phone=${encodeURIComponent(digits)}`
+    });
+
+    const navigationReady = await waitForWhatsAppReady(tabId, 45000);
+    if (navigationReady.ready) {
+      await ensureContentScriptInjected(tabId);
+      const verifyResult = await sendMessageToContentScript(tabId, {
+        type: 'OPEN_CHAT',
+        payload: { phone: digits }
+      });
+      if (verifyResult.success) {
+        log('info', 'ChatNavigation', `Direct route opened chat for ${digits}`);
+        return { success: true };
+      }
+      if (verifyResult.invalidNumber) {
+        return { success: false, stage: 'open', error: verifyResult.error, permanent: true };
+      }
+    }
+  } catch (err) {
+    log('warn', 'ChatNavigation', `Direct route fallback failed for ${digits}`, { error: err.message });
+  }
+
   return {
     success: false,
     stage: 'open',
