@@ -135,13 +135,28 @@ async function checkWhatsAppConnection() {
       return;
     }
 
-    const response = await chrome.tabs.sendMessage(tabs[0].id, { type: 'CHECK_READY' });
+    let response = await chrome.tabs.sendMessage(tabs[0].id, { type: 'CHECK_READY' }).catch(() => null);
+
+    // The content script may not yet be attached to an already-open tab.
+    // Inject it once, then retry the readiness check before showing Disconnected.
+    if (!response) {
+      await chrome.scripting.executeScript({
+        target: { tabId: tabs[0].id },
+        files: ['src/content/contentScript.js']
+      }).catch(() => {});
+      await new Promise(resolve => setTimeout(resolve, 500));
+      response = await chrome.tabs.sendMessage(tabs[0].id, { type: 'CHECK_READY' }).catch(() => null);
+    }
+
     if (response && response.ready) {
       dot.className = 'status-dot status-dot--online';
       text.textContent = 'Connected';
-    } else {
+    } else if (response) {
       dot.className = 'status-dot status-dot--offline';
       text.textContent = 'Not logged in';
+    } else {
+      dot.className = 'status-dot status-dot--offline';
+      text.textContent = 'Disconnected';
     }
   } catch {
     dot.className = 'status-dot status-dot--offline';
