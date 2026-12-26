@@ -5,7 +5,7 @@
  * Chat opening and sending are deliberately separated so background
  * orchestration can survive page reloads.
  *
- * v1.2.9 — production build
+ * v1.3.0 — invalid-number detection fix
  */
 
 // Set to true only during local development
@@ -170,35 +170,29 @@ if (!isExtensionValid()) {
   }
 
   function dismissInvalidNumberPopup() {
-    // Try the specific data-testid popup first
-    let popup = document.querySelector('[data-testid="popup-contents"]');
-    let okBtn = null;
+    // WhatsApp reuses popup-contents for several unrelated dialogs.
+    // Only classify a popup as an invalid number when its actual text
+    // explicitly says the phone number is invalid or is not on WhatsApp.
+    const invalidNumberPattern = /(?:invalid.{0,30}(?:phone|number)|(?:phone|number).{0,30}invalid|not on whatsapp|isn't on whatsapp|is not on whatsapp|not registered on whatsapp|doesn't have whatsapp|does not have whatsapp|couldn't find.{0,30}(?:phone|number))/i;
+    const candidates = [
+      ...document.querySelectorAll('[data-testid="popup-contents"], [role="dialog"]')
+    ];
 
-    if (popup) {
-      okBtn = document.querySelector('[data-testid="popup-controls-ok"]');
-    } else {
-      // Fallback: check role="dialog" but ONLY if it contains error-related text
-      const dialogs = document.querySelectorAll('[role="dialog"]');
-      for (const dialog of dialogs) {
-        const text = (dialog.textContent || '').toLowerCase();
-        if (text.includes('invalid') || text.includes('phone number') || text.includes('not found') || text.includes("doesn't have")) {
-          popup = dialog;
-          okBtn = dialog.querySelector('button');
-          break;
-        }
-      }
+    for (const popup of candidates) {
+      const errorText = (popup.textContent || '').replace(/\\s+/g, ' ').trim();
+      if (!errorText || !invalidNumberPattern.test(errorText)) continue;
+
+      const okBtn = popup.querySelector('[data-testid="popup-controls-ok"], button');
+      if (okBtn) okBtn.click();
+
+      return {
+        success: false,
+        invalidNumber: true,
+        error: errorText.slice(0, 200)
+      };
     }
 
-    if (!popup) return null;
-
-    const errorText = popup.textContent || 'Invalid number';
-    if (okBtn) okBtn.click();
-
-    return {
-      success: false,
-      invalidNumber: true,
-      error: errorText.slice(0, 200)
-    };
+    return null;
   }
 
   /**
