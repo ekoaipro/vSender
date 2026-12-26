@@ -5,7 +5,7 @@
  * Chat opening and sending are deliberately separated so background
  * orchestration can survive page reloads.
  *
- * v1.2.7 — production build
+ * v1.2.8 — production build
  */
 
 // Set to true only during local development
