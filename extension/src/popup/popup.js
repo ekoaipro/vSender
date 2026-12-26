@@ -333,7 +333,7 @@ function populateFieldMapping() {
     option.value = header;
     option.textContent = header;
 
-    if (!fieldMapping.phone && /phone|mobile|number|tel/i.test(header)) {
+    if (!fieldMapping.phone && /phone|mobile|number|tel|whatsapp|(^|[^a-z])wa([^a-z]|$)|telepon|nomor|(^|[^a-z])hp([^a-z]|$)/i.test(header)) {
       fieldMapping.phone = header;
     }
 
