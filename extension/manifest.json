@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "vSender",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "minimum_chrome_version": "116",
   "description": "Personalize WhatsApp outreach at scale: Upload Excel/CSV files to send Personalized messages with dynamic variables automatically.",
   "permissions": [
