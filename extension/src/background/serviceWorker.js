@@ -5,7 +5,7 @@
  * Chat opening and message sending are split so navigation/reload does
  * not destroy the active send attempt.
  *
- * v1.2.7 — production build
+ * v1.2.8 — retry scheduling fix
  */
 
 // Set to true only during local development
@@ -490,6 +490,22 @@ async function processQueue() {
 
       const item = getNextItem();
       if (!item) {
+        // A RETRY item may still be waiting for its backoff deadline.
+        // Wait for the earliest deadline instead of ending the queue early.
+        const now = Date.now();
+        const nextRetryAt = queue
+          .filter(entry => entry.status === QueueStatus.RETRY
+            && entry.attempts < (entry.maxAttempts || 3)
+            && entry.retryAfter > now)
+          .reduce((earliest, entry) => Math.min(earliest, entry.retryAfter), Infinity);
+
+        if (Number.isFinite(nextRetryAt)) {
+          const waitMs = Math.max(250, nextRetryAt - now);
+          log('info', 'RateLimiter', `Waiting ${Math.ceil(waitMs / 1000)}s for the next retry`);
+          await sleepInterruptible(waitMs);
+          continue;
+        }
+
         log('info', 'Queue', 'No more items to process');
         break;
       }
@@ -525,6 +541,7 @@ async function processQueue() {
 
       const openResult = await openChatForItem(waTab.id, item.phone);
       let finalResult = openResult;
+      let retryDelayForItem = null;
 
       if (openResult.success) {
         finalResult = await sendCurrentChatMessage(waTab.id, item);
@@ -555,8 +572,10 @@ async function processQueue() {
         } else {
           item.status = QueueStatus.RETRY;
           item.error = formattedError;
-          const retryBackoff = getRetryDelay(item.attempts - 1);
-          item.retryAfter = Date.now() + retryBackoff;
+          // Calculate once and reuse the same delay for the retry deadline
+          // and the sleep below; separate jitter values can end the queue early.
+          retryDelayForItem = getRetryDelay(item.attempts - 1);
+          item.retryAfter = Date.now() + retryDelayForItem;
           log('warn', finalResult.stage === 'open' ? 'ChatOpen' : 'ChatSend', `↻ Retry scheduled for ${item.phone}: ${formattedError}`, { id: item.id });
         }
       }
@@ -568,7 +587,7 @@ async function processQueue() {
 
       if (queueMeta.isPaused || queueMeta.isStopped) break;
 
-      const delay = item.status === QueueStatus.RETRY ? getRetryDelay(item.attempts - 1) : getDelay();
+      const delay = item.status === QueueStatus.RETRY ? (retryDelayForItem ?? getRetryDelay(item.attempts - 1)) : getDelay();
       log('info', 'RateLimiter', `Waiting ${Math.round(delay / 1000)}s before next message`);
       await sleepInterruptible(delay); // honours STOP/PAUSE within 500 ms
     }
